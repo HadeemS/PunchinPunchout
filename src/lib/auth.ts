@@ -87,7 +87,16 @@ export async function createSession(
 
 export async function destroySession(): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.delete(COOKIE_NAME);
+  // Match createSession attributes so the browser actually drops the cookie.
+  // cookies().delete(name) alone can leave the session in place; middleware
+  // then treats /login as authenticated and bounces back to /admin or /clock.
+  cookieStore.set(COOKIE_NAME, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
 }
 
 export async function readSessionToken(): Promise<string | null> {

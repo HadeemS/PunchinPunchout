@@ -125,17 +125,17 @@ function UserMenu({
             Change password
           </Link>
         </DropdownMenuItem>
-        <form action={logoutAction}>
-          <DropdownMenuItem asChild>
-            <button
-              type="submit"
-              className="w-full cursor-pointer text-left text-red-600 focus:bg-red-50"
-            >
-              <LogOut className="h-4 w-4" />
-              Log out
-            </button>
-          </DropdownMenuItem>
-        </form>
+        <DropdownMenuItem
+          className="cursor-pointer text-red-600 focus:bg-red-50 focus:text-red-600"
+          onSelect={() => {
+            // Call the server action directly — a nested <form> inside
+            // DropdownMenuItem often never submits (Radix closes on select).
+            void logoutAction();
+          }}
+        >
+          <LogOut className="h-4 w-4" />
+          Log out
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
