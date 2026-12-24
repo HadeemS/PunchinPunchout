@@ -3,7 +3,16 @@ import { verifyHs256JwtSoft } from "@/lib/jwt-edge";
 
 const COOKIE_NAME = "timeclock_session";
 
+// Two Netlify sites deploy this repo, each with its own database. Staff use
+// MAIN_HOST; the other address forwards there so punches can't be split up.
+const MAIN_HOST = "punchinpunchout-p173.netlify.app";
+const OLD_HOST = "punchinpunchout-5uiw.netlify.app";
+
 export async function middleware(request: NextRequest) {
+  if (request.headers.get("host") === OLD_HOST) {
+    return NextResponse.redirect(`https://${MAIN_HOST}/`);
+  }
+
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(COOKIE_NAME)?.value;
   const secret = process.env.SESSION_SECRET;
