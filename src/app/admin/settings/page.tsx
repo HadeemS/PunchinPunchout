@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/auth";
-import { getSetting, getTimezone } from "@/lib/time";
+import { getBreaksPaid, getSetting, getTimezone } from "@/lib/time";
 import { SettingsForm } from "@/components/admin/settings-form";
 import {
   Card,
@@ -11,9 +11,10 @@ import {
 
 export default async function SettingsPage() {
   await requireAdmin();
-  const [timezone, kiosk, businessName] = await Promise.all([
+  const [timezone, kiosk, breaksPaid, businessName] = await Promise.all([
     getTimezone(),
     getSetting("kioskAutoLogout", "true"),
+    getBreaksPaid(),
     getSetting("businessName", "TimeClock"),
   ]);
 
@@ -38,6 +39,7 @@ export default async function SettingsPage() {
             defaults={{
               timezone,
               kioskAutoLogout: kiosk === "true",
+              breaksPaid,
               businessName,
             }}
           />

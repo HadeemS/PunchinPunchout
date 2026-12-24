@@ -3,7 +3,16 @@
 import { useEffect, useState } from "react";
 import { formatDuration } from "@/lib/time";
 
-export function ElapsedTimer({ clockInIso }: { clockInIso: string }) {
+export function ElapsedTimer({
+  label,
+  sinceIso,
+  minusMs = 0,
+}: {
+  label: string;
+  sinceIso: string;
+  /** Time to leave out, such as finished unpaid breaks */
+  minusMs?: number;
+}) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -11,13 +20,16 @@ export function ElapsedTimer({ clockInIso }: { clockInIso: string }) {
     return () => clearInterval(id);
   }, []);
 
-  const clockIn = new Date(clockInIso).getTime();
-  const minutes = Math.max(0, Math.floor((now - clockIn) / 60000));
+  const since = new Date(sinceIso).getTime();
+  const minutes = Math.max(0, Math.floor((now - since - minusMs) / 60000));
 
   return (
     <p className="text-center text-sm text-zinc-500">
-      Elapsed:{" "}
-      <span className="font-medium text-zinc-900 tabular-nums">
+      {label}:{" "}
+      <span
+        suppressHydrationWarning
+        className="font-medium text-zinc-900 tabular-nums"
+      >
         {formatDuration(minutes)}
       </span>
     </p>

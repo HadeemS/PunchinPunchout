@@ -20,6 +20,7 @@ export async function updateSettingsAction(
   const parsed = settingsSchema.safeParse({
     timezone: formData.get("timezone"),
     kioskAutoLogout: formData.get("kioskAutoLogout"),
+    breaksPaid: formData.get("breaksPaid"),
     businessName: formData.get("businessName"),
   });
 
@@ -44,7 +45,12 @@ export async function updateSettingsAction(
   }
 
   const before: Record<string, string> = {};
-  for (const key of ["timezone", "kioskAutoLogout", "businessName"] as const) {
+  for (const key of [
+    "timezone",
+    "kioskAutoLogout",
+    "breaksPaid",
+    "businessName",
+  ] as const) {
     const s = await prisma.setting.findUnique({ where: { key } });
     before[key] = s?.value ?? "";
   }
@@ -58,6 +64,11 @@ export async function updateSettingsAction(
     where: { key: "kioskAutoLogout" },
     update: { value: parsed.data.kioskAutoLogout },
     create: { key: "kioskAutoLogout", value: parsed.data.kioskAutoLogout },
+  });
+  await prisma.setting.upsert({
+    where: { key: "breaksPaid" },
+    update: { value: parsed.data.breaksPaid },
+    create: { key: "breaksPaid", value: parsed.data.breaksPaid },
   });
   await prisma.setting.upsert({
     where: { key: "businessName" },

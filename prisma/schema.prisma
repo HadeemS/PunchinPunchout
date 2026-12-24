@@ -36,10 +36,23 @@ model TimeEntry {
   clockOut   DateTime?
   editedById String?
   editNote   String?
+  breaks     Break[]
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
   @@index([userId, clockIn])
+}
+
+model Break {
+  id          String    @id @default(cuid())
+  timeEntryId String
+  timeEntry   TimeEntry @relation(fields: [timeEntryId], references: [id], onDelete: Cascade)
+  startAt     DateTime
+  endAt       DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([timeEntryId, startAt])
 }
 
 model LoginAttempt {

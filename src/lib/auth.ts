@@ -186,7 +186,10 @@ export async function getSessionUser(): Promise<AuthUser | null> {
 export async function requireUser(): Promise<AuthUser> {
   const user = await getSessionUser();
   if (!user) {
-    redirect("/login");
+    // The cookie can still look valid to the middleware (e.g. after a password
+    // reset), which would bounce /login straight back here. `expired` tells the
+    // middleware to drop the cookie first.
+    redirect("/login?expired=1");
   }
   return user;
 }

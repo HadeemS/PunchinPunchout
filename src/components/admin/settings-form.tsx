@@ -27,6 +27,7 @@ import { COMMON_TIMEZONES } from "@/lib/time";
 export interface SettingsFormDefaults {
   timezone: string;
   kioskAutoLogout: boolean;
+  breaksPaid: boolean;
   businessName: string;
 }
 
@@ -35,6 +36,8 @@ export function SettingsForm({ defaults }: { defaults: SettingsFormDefaults }) {
   const [kioskAutoLogout, setKioskAutoLogout] = useState(
     defaults.kioskAutoLogout
   );
+
+  const [breaksPaid, setBreaksPaid] = useState(defaults.breaksPaid);
 
   const { state, pending, onSubmit } = useActionForm<SettingsActionResult>(
     async (prev, formData) => {
@@ -101,8 +104,9 @@ export function SettingsForm({ defaults }: { defaults: SettingsFormDefaults }) {
               Kiosk auto logout
             </Label>
             <p className="text-sm text-zinc-500">
-              Automatically sign employees out of the clock screen after they
-              punch in or out.
+              For a shared device. Signs employees out after each punch, and after
+              2 minutes without a tap, so nobody punches under someone
+              else&apos;s name. Turn off if staff only use their own phones.
             </p>
           </div>
         </div>
@@ -112,6 +116,33 @@ export function SettingsForm({ defaults }: { defaults: SettingsFormDefaults }) {
           value={kioskAutoLogout ? "true" : "false"}
         />
         <FieldError state={state} name="kioskAutoLogout" />
+      </div>
+
+      <div className="rounded-xl border border-zinc-200 p-4">
+        <div className="flex items-start gap-3">
+          <input
+            id="settings-breaks-paid"
+            type="checkbox"
+            checked={breaksPaid}
+            onChange={(event) => setBreaksPaid(event.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-zinc-300 accent-emerald-600 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:ring-offset-2"
+          />
+          <div className="space-y-1">
+            <Label htmlFor="settings-breaks-paid">
+              Breaks are paid
+            </Label>
+            <p className="text-sm text-zinc-500">
+              When off, break time is subtracted from worked hours. Changing
+              this updates totals for past weeks too.
+            </p>
+          </div>
+        </div>
+        <input
+          type="hidden"
+          name="breaksPaid"
+          value={breaksPaid ? "true" : "false"}
+        />
+        <FieldError state={state} name="breaksPaid" />
       </div>
 
       <FormError state={state} />

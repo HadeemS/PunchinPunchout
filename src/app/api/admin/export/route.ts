@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { shiftMinutes } from "@/lib/hours";
 import { rowsToCsv } from "@/lib/csv";
 import {
-  entryDurationMinutes,
   formatDate,
   formatTime,
+  getBreaksPaid,
   getTimezone,
   minutesToDecimalHours,
 } from "@/lib/time";
@@ -23,7 +24,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const timezone = await getTimezone();
+  const [timezone, breaksPaid] = await Promise.all([
+    getTimezone(),
+    getBreaksPaid(),
+  ]);
   const now = new Date();
   const sp = request.nextUrl.searchParams;
 
@@ -58,6 +62,7 @@ export async function GET(request: NextRequest) {
     },
     include: {
       user: { select: { fullName: true, username: true } },
+      breaks: { orderBy: { startAt: "asc" } },
     },
     orderBy: { clockIn: "asc" },
   });
@@ -71,19 +76,28 @@ export async function GET(request: NextRequest) {
     "Hours",
     "Edited",
     "Note",
+    "Break Hours",
+    "Breaks",
   ];
 
   const rows = entries.map((e) => {
-    const mins = entryDurationMinutes(e.clockIn, e.clockOut, now);
+    const minutes = shiftMinutes(e, { now, breaksPaid });
     return [
       e.user.fullName,
       e.user.username,
       formatDate(e.clockIn, timezone),
       formatTime(e.clockIn, timezone),
       e.clockOut ? formatTime(e.clockOut, timezone) : "",
-      minutesToDecimalHours(mins).toFixed(2),
+      minutesToDecimalHours(minutes.worked).toFixed(2),
       e.editNote ? "Yes" : "No",
       e.editNote ?? "",
+      minutesToDecimalHours(minutes.onBreak).toFixed(2),
+      e.breaks
+        .map(
+          (b) =>
+            `${formatTime(b.startAt, timezone)} to ${b.endAt ? formatTime(b.endAt, timezone) : "now"}`
+        )
+        .join("; "),
     ];
   });
 

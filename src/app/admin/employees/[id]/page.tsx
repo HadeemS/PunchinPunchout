@@ -2,11 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { shiftMinutes, totalMinutes } from "@/lib/hours";
 import {
-  entryDurationMinutes,
   formatDate,
   formatDuration,
   formatTime,
+  formatTimeWithDay,
+  getBreaksPaid,
   getTimezone,
   isMissedPunch,
   minutesToDecimalHours,
@@ -43,7 +45,10 @@ export default async function EmployeeDetailPage({
 }) {
   const admin = await requireAdmin();
   const { id } = await params;
-  const timezone = await getTimezone();
+  const [timezone, breaksPaid] = await Promise.all([
+    getTimezone(),
+    getBreaksPaid(),
+  ]);
   const now = new Date();
 
   const user = await prisma.user.findUnique({
@@ -52,6 +57,7 @@ export default async function EmployeeDetailPage({
       entries: {
         orderBy: { clockIn: "desc" },
         take: 100,
+        include: { breaks: { orderBy: { startAt: "asc" } } },
       },
     },
   });
@@ -71,20 +77,18 @@ export default async function EmployeeDetailPage({
           clockIn: { lte: week.end },
           OR: [{ clockOut: { gte: week.start } }, { clockOut: null }],
         },
+        include: { breaks: true },
       });
-      let minutes = 0;
-      for (const e of entries) {
-        const start = e.clockIn < week.start ? week.start : e.clockIn;
-        const endRaw = e.clockOut ?? now;
-        const end = endRaw > week.end ? week.end : endRaw;
-        if (end > start) {
-          minutes += Math.floor((end.getTime() - start.getTime()) / 60000);
-        }
-      }
+      const { worked } = totalMinutes(entries, {
+        now,
+        breaksPaid,
+        from: week.start,
+        to: week.end,
+      });
       return {
         label: week.label,
-        hours: minutesToDecimalHours(minutes),
-        duration: formatDuration(minutes),
+        hours: minutesToDecimalHours(worked),
+        duration: formatDuration(worked),
       };
     })
   );
@@ -188,7 +192,8 @@ export default async function EmployeeDetailPage({
                   <TableHead>Date</TableHead>
                   <TableHead>Punch In</TableHead>
                   <TableHead>Punch Out</TableHead>
-                  <TableHead>Duration</TableHead>
+                  <TableHead>Breaks</TableHead>
+                  <TableHead>Worked</TableHead>
                   <TableHead>Notes</TableHead>
                   <TableHead className="w-12">
                     <span className="sr-only">Actions</span>
@@ -197,11 +202,7 @@ export default async function EmployeeDetailPage({
               </TableHeader>
               <TableBody>
                 {user.entries.map((entry) => {
-                  const mins = entryDurationMinutes(
-                    entry.clockIn,
-                    entry.clockOut,
-                    now
-                  );
+                  const minutes = shiftMinutes(entry, { now, breaksPaid });
                   const missed = isMissedPunch(
                     entry.clockIn,
                     entry.clockOut,
@@ -217,7 +218,11 @@ export default async function EmployeeDetailPage({
                       </TableCell>
                       <TableCell>
                         {entry.clockOut
-                          ? formatTime(entry.clockOut, timezone)
+                          ? formatTimeWithDay(
+                              entry.clockOut,
+                              entry.clockIn,
+                              timezone
+                            )
                           : "—"}
                         {missed && (
                           <Badge variant="warning" className="ml-2">
@@ -226,7 +231,12 @@ export default async function EmployeeDetailPage({
                         )}
                       </TableCell>
                       <TableCell className="tabular-nums">
-                        {formatDuration(mins)}
+                        {entry.breaks.length > 0
+                          ? formatDuration(minutes.onBreak)
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {formatDuration(minutes.worked)}
                       </TableCell>
                       <TableCell>
                         {entry.editNote ? (
@@ -252,6 +262,15 @@ export default async function EmployeeDetailPage({
                                 )
                               : null,
                             editNote: entry.editNote,
+                            breaks: entry.breaks.map((b) => ({
+                              startLocal: toLocalDatetimeInputValue(
+                                b.startAt,
+                                timezone
+                              ),
+                              endLocal: b.endAt
+                                ? toLocalDatetimeInputValue(b.endAt, timezone)
+                                : null,
+                            })),
                           }}
                         />
                       </TableCell>
