@@ -1,6 +1,6 @@
 # TimeClock
 
-Employee punch in / punch out web app. Employees sign in to clock in and out. Only admins can view, edit, and export time records.
+Employee punch in / punch out web app. Employees sign in to clock in and out, take breaks, and see their own hours and punch history. Only admins can see everyone's records, edit them, and export them.
 
 **Stack (all free tiers):** Next.js 15 · Prisma · PostgreSQL (Netlify Database in production, Neon or any Postgres locally) · Netlify hosting.
 
@@ -62,6 +62,7 @@ Employee punch in / punch out web app. Employees sign in to clock in and out. On
 | `npm run start` | Production server |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript check |
+| `npm test` | Unit tests for hour and break math |
 | `npm run db:migrate` | Create/apply migrations (`prisma migrate dev`) |
 | `npm run db:seed` | Seed admin + default settings |
 | `npm run db:studio` | Prisma Studio |

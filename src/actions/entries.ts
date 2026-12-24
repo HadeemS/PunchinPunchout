@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { writeAuditLog } from "@/lib/audit";
-import { hasOverlap } from "@/lib/punch";
+import { parseBreaks } from "@/lib/break-input";
+import type { BreakSpan } from "@/lib/hours";
+import { hasOverlap, lockUser } from "@/lib/punch";
 import {
   entryCreateSchema,
   entryDeleteSchema,
@@ -16,6 +18,18 @@ import { zodFieldErrors } from "@/lib/zod-errors";
 export type EntryActionResult =
   | { ok: true }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
+
+const OVERLAP_ERROR: EntryActionResult = {
+  ok: false,
+  error: "This time range overlaps another entry for this employee.",
+};
+
+function breaksForAudit(breaks: BreakSpan[]) {
+  return breaks.map((b) => ({
+    start: b.startAt.toISOString(),
+    end: b.endAt?.toISOString() ?? null,
+  }));
+}
 
 export async function editEntryAction(
   _prev: EntryActionResult | null,
@@ -45,40 +59,53 @@ export async function editEntryAction(
 
   const existing = await prisma.timeEntry.findUnique({
     where: { id: parsed.data.id },
+    include: { breaks: { orderBy: { startAt: "asc" } } },
   });
   if (!existing) {
     return { ok: false, error: "Time entry not found." };
   }
 
-  if (
-    await hasOverlap({
-      userId: existing.userId,
-      clockIn,
-      clockOut,
-      excludeId: existing.id,
-    })
-  ) {
+  const breakInput = parseBreaks(formData, { clockIn, clockOut }, tz);
+  if (!breakInput.ok) {
     return {
       ok: false,
-      error: "This time range overlaps another entry for this employee.",
+      error: "Please fix the errors below.",
+      fieldErrors: { breaks: [breakInput.error] },
     };
   }
+  const { breaks } = breakInput;
 
   const before = {
     clockIn: existing.clockIn.toISOString(),
     clockOut: existing.clockOut?.toISOString() ?? null,
     editNote: existing.editNote,
+    breaks: breaksForAudit(existing.breaks),
   };
 
-  const updated = await prisma.timeEntry.update({
-    where: { id: existing.id },
-    data: {
-      clockIn,
-      clockOut,
-      editedById: admin.id,
-      editNote: parsed.data.note,
-    },
+  const updated = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, existing.userId);
+    if (
+      await hasOverlap(tx, {
+        userId: existing.userId,
+        clockIn,
+        clockOut,
+        excludeId: existing.id,
+      })
+    ) {
+      return null;
+    }
+    return tx.timeEntry.update({
+      where: { id: existing.id },
+      data: {
+        clockIn,
+        clockOut,
+        editedById: admin.id,
+        editNote: parsed.data.note,
+        breaks: { deleteMany: {}, create: breaks },
+      },
+    });
   });
+  if (!updated) return OVERLAP_ERROR;
 
   await writeAuditLog({
     actorId: admin.id,
@@ -90,6 +117,7 @@ export async function editEntryAction(
         clockIn: updated.clockIn.toISOString(),
         clockOut: updated.clockOut?.toISOString() ?? null,
         editNote: updated.editNote,
+        breaks: breaksForAudit(breaks),
       },
       userId: existing.userId,
     },
@@ -134,28 +162,33 @@ export async function createEntryAction(
     ? parseLocalDatetimeToUtc(parsed.data.clockOut, tz)
     : null;
 
-  if (
-    await hasOverlap({
-      userId: user.id,
-      clockIn,
-      clockOut,
-    })
-  ) {
+  const breakInput = parseBreaks(formData, { clockIn, clockOut }, tz);
+  if (!breakInput.ok) {
     return {
       ok: false,
-      error: "This time range overlaps another entry for this employee.",
+      error: "Please fix the errors below.",
+      fieldErrors: { breaks: [breakInput.error] },
     };
   }
+  const { breaks } = breakInput;
 
-  const created = await prisma.timeEntry.create({
-    data: {
-      userId: user.id,
-      clockIn,
-      clockOut,
-      editedById: admin.id,
-      editNote: parsed.data.note,
-    },
+  const created = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id);
+    if (await hasOverlap(tx, { userId: user.id, clockIn, clockOut })) {
+      return null;
+    }
+    return tx.timeEntry.create({
+      data: {
+        userId: user.id,
+        clockIn,
+        clockOut,
+        editedById: admin.id,
+        editNote: parsed.data.note,
+        breaks: { create: breaks },
+      },
+    });
   });
+  if (!created) return OVERLAP_ERROR;
 
   await writeAuditLog({
     actorId: admin.id,
@@ -167,6 +200,7 @@ export async function createEntryAction(
         clockIn: created.clockIn.toISOString(),
         clockOut: created.clockOut?.toISOString() ?? null,
         editNote: created.editNote,
+        breaks: breaksForAudit(breaks),
       },
     },
   });
@@ -197,6 +231,7 @@ export async function deleteEntryAction(
 
   const existing = await prisma.timeEntry.findUnique({
     where: { id: parsed.data.id },
+    include: { breaks: { orderBy: { startAt: "asc" } } },
   });
   if (!existing) {
     return { ok: false, error: "Time entry not found." };
@@ -214,6 +249,7 @@ export async function deleteEntryAction(
         clockIn: existing.clockIn.toISOString(),
         clockOut: existing.clockOut?.toISOString() ?? null,
         editNote: existing.editNote,
+        breaks: breaksForAudit(existing.breaks),
       },
       reason: parsed.data.note,
     },

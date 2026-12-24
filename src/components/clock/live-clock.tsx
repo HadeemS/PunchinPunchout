@@ -16,10 +16,14 @@ export function LiveClock({ timezone }: { timezone: string }) {
 
   return (
     <div className="text-center">
-      <p className="text-5xl font-semibold tracking-tight text-zinc-900 tabular-nums sm:text-6xl">
+      <p
+        suppressHydrationWarning
+        className="text-5xl font-semibold tracking-tight text-zinc-900 tabular-nums sm:text-6xl">
         {format(zoned, "h:mm:ss a")}
       </p>
-      <p className="mt-2 text-base text-zinc-500 sm:text-lg">
+      <p
+        suppressHydrationWarning
+        className="mt-2 text-base text-zinc-500 sm:text-lg">
         {format(zoned, "EEEE, MMM d, yyyy")}
       </p>
     </div>

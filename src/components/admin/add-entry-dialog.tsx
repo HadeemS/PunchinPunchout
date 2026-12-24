@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { BreaksField } from "@/components/admin/breaks-field";
 import {
   FieldError,
   FormError,
@@ -57,7 +58,7 @@ function AddEntryForm({
   );
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="min-w-0 space-y-4">
       <DialogHeader>
         <DialogTitle>Add manual entry</DialogTitle>
         <DialogDescription>
@@ -103,6 +104,8 @@ function AddEntryForm({
         <FieldError state={state} name="clockOut" />
       </div>
 
+      <BreaksField state={state} />
+
       <div className="space-y-2">
         <Label htmlFor="add-entry-note">Note</Label>
         <Textarea
@@ -143,7 +146,7 @@ export function AddEntryDialog({
           Add manual entry
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <AddEntryForm employees={employees} onDone={close} />
       </DialogContent>
     </Dialog>

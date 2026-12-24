@@ -8,6 +8,24 @@ export async function middleware(request: NextRequest) {
   const token = request.cookies.get(COOKIE_NAME)?.value;
   const secret = process.env.SESSION_SECRET;
 
+  if (
+    pathname === "/login" &&
+    request.method === "GET" &&
+    request.nextUrl.searchParams.has("expired")
+  ) {
+    const url = request.nextUrl.clone();
+    url.search = "";
+    const response = NextResponse.redirect(url);
+    response.cookies.set(COOKIE_NAME, "", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+    });
+    return response;
+  }
+
   const session =
     token && secret && secret.length >= 32
       ? await verifyHs256JwtSoft(token, secret)
@@ -20,6 +38,11 @@ export async function middleware(request: NextRequest) {
   const isApiAdmin = pathname.startsWith("/api/admin");
 
   if (!session) {
+    // Redirecting a server action's POST crashes the page that sent it. Let it
+    // through: every action checks the session itself and redirects cleanly.
+    if (request.headers.has("next-action")) {
+      return NextResponse.next();
+    }
     if (pathname === "/login") {
       return NextResponse.next();
     }

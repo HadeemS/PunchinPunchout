@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { shiftMinutes, totalMinutes } from "@/lib/hours";
 import {
-  entryDurationMinutes,
   formatDuration,
-  formatTime,
+  formatTimeWithDay,
   formatDateTime,
+  getBreaksPaid,
   getTimezone,
   isMissedPunch,
   minutesToDecimalHours,
@@ -34,7 +35,10 @@ import {
 
 export default async function AdminDashboardPage() {
   await requireAdmin();
-  const timezone = await getTimezone();
+  const [timezone, breaksPaid] = await Promise.all([
+    getTimezone(),
+    getBreaksPaid(),
+  ]);
   const now = new Date();
   const dayStart = startOfDayInTz(now, timezone);
   const dayEnd = endOfDayInTz(now, timezone);
@@ -48,7 +52,10 @@ export default async function AdminDashboardPage() {
     await Promise.all([
       prisma.timeEntry.findMany({
         where: { clockOut: null },
-        include: { user: { select: { id: true, fullName: true } } },
+        include: {
+          user: { select: { id: true, fullName: true } },
+          breaks: true,
+        },
         orderBy: { clockIn: "asc" },
       }),
       prisma.timeEntry.findMany({
@@ -56,12 +63,14 @@ export default async function AdminDashboardPage() {
           clockIn: { lte: dayEnd },
           OR: [{ clockOut: { gte: dayStart } }, { clockOut: null }],
         },
+        include: { breaks: true },
       }),
       prisma.timeEntry.findMany({
         where: {
           clockIn: { lte: weekEnd },
           OR: [{ clockOut: { gte: weekStart } }, { clockOut: null }],
         },
+        include: { breaks: true },
       }),
       prisma.timeEntry.count({
         where: { clockOut: null, clockIn: { lt: missedCutoff } },
@@ -73,25 +82,18 @@ export default async function AdminDashboardPage() {
       }),
     ]);
 
-  function hoursInRange(
-    entries: { clockIn: Date; clockOut: Date | null }[],
-    rangeStart: Date,
-    rangeEnd: Date
-  ): number {
-    let minutes = 0;
-    for (const e of entries) {
-      const start = e.clockIn < rangeStart ? rangeStart : e.clockIn;
-      const endRaw = e.clockOut ?? now;
-      const end = endRaw > rangeEnd ? rangeEnd : endRaw;
-      if (end > start) {
-        minutes += Math.floor((end.getTime() - start.getTime()) / 60000);
-      }
-    }
-    return minutesToDecimalHours(minutes);
-  }
-
-  const todayHours = hoursInRange(todayEntries, dayStart, dayEnd);
-  const weekHours = hoursInRange(weekEntries, weekStart, weekEnd);
+  const today = totalMinutes(todayEntries, {
+    now,
+    breaksPaid,
+    from: dayStart,
+    to: dayEnd,
+  });
+  const week = totalMinutes(weekEntries, {
+    now,
+    breaksPaid,
+    from: weekStart,
+    to: weekEnd,
+  });
 
   return (
     <div className="space-y-8">
@@ -106,12 +108,12 @@ export default async function AdminDashboardPage() {
         <StatCard title="Clocked in now" value={openEntries.length} />
         <StatCard
           title="Total hours today"
-          value={todayHours.toFixed(2)}
+          value={minutesToDecimalHours(today.worked).toFixed(2)}
           hint="Decimal hours"
         />
         <StatCard
           title="Total hours this week"
-          value={weekHours.toFixed(2)}
+          value={minutesToDecimalHours(week.worked).toFixed(2)}
           hint="Mon–Sun"
         />
         <StatCard
@@ -136,13 +138,14 @@ export default async function AdminDashboardPage() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Clocked in at</TableHead>
-                  <TableHead>Elapsed</TableHead>
+                  <TableHead>Worked</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {openEntries.map((entry) => {
-                  const mins = entryDurationMinutes(entry.clockIn, null, now);
+                  const minutes = shiftMinutes(entry, { now, breaksPaid });
+                  const onBreak = entry.breaks.some((b) => !b.endAt);
                   const missed = isMissedPunch(entry.clockIn, null, now);
                   return (
                     <TableRow key={entry.id}>
@@ -154,13 +157,17 @@ export default async function AdminDashboardPage() {
                           {entry.user.fullName}
                         </Link>
                       </TableCell>
-                      <TableCell>{formatTime(entry.clockIn, timezone)}</TableCell>
+                      <TableCell>
+                        {formatTimeWithDay(entry.clockIn, now, timezone)}
+                      </TableCell>
                       <TableCell className="tabular-nums">
-                        {formatDuration(mins)}
+                        {formatDuration(minutes.worked)}
                       </TableCell>
                       <TableCell>
                         {missed ? (
                           <Badge variant="warning">Missed punch?</Badge>
+                        ) : onBreak ? (
+                          <Badge variant="warning">On break</Badge>
                         ) : (
                           <Badge variant="success">In</Badge>
                         )}

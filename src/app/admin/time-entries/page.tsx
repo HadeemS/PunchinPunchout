@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { shiftMinutes, totalMinutes } from "@/lib/hours";
 import {
-  entryDurationMinutes,
   formatDate,
   formatDuration,
   formatTime,
+  formatTimeWithDay,
+  getBreaksPaid,
   getTimezone,
   isMissedPunch,
   minutesToDecimalHours,
@@ -53,7 +55,10 @@ export default async function TimeEntriesPage({
 }) {
   await requireAdmin();
   const sp = await searchParams;
-  const timezone = await getTimezone();
+  const [timezone, breaksPaid] = await Promise.all([
+    getTimezone(),
+    getBreaksPaid(),
+  ]);
   const now = new Date();
 
   const defaultFrom = format(
@@ -95,7 +100,10 @@ export default async function TimeEntriesPage({
     prisma.timeEntry.count({ where }),
     prisma.timeEntry.findMany({
       where,
-      include: { user: { select: { id: true, fullName: true } } },
+      include: {
+        user: { select: { id: true, fullName: true } },
+        breaks: { orderBy: { startAt: "asc" } },
+      },
       orderBy: { clockIn: "desc" },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
@@ -105,13 +113,9 @@ export default async function TimeEntriesPage({
   // Total hours for full filtered set (not just page)
   const allForTotal = await prisma.timeEntry.findMany({
     where,
-    select: { clockIn: true, clockOut: true },
+    select: { clockIn: true, clockOut: true, breaks: true },
   });
-  let totalMinutes = 0;
-  for (const e of allForTotal) {
-    totalMinutes += entryDurationMinutes(e.clockIn, e.clockOut, now);
-  }
-  const totalHours = minutesToDecimalHours(totalMinutes);
+  const totals = totalMinutes(allForTotal, { now, breaksPaid });
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const filterParams = {
@@ -170,7 +174,8 @@ export default async function TimeEntriesPage({
                     <TableHead>Date</TableHead>
                     <TableHead>Punch In</TableHead>
                     <TableHead>Punch Out</TableHead>
-                    <TableHead>Duration</TableHead>
+                    <TableHead>Breaks</TableHead>
+                    <TableHead>Worked</TableHead>
                     <TableHead>Notes</TableHead>
                     <TableHead className="w-12">
                       <span className="sr-only">Actions</span>
@@ -179,11 +184,7 @@ export default async function TimeEntriesPage({
                 </TableHeader>
                 <TableBody>
                   {entries.map((entry) => {
-                    const mins = entryDurationMinutes(
-                      entry.clockIn,
-                      entry.clockOut,
-                      now
-                    );
+                    const minutes = shiftMinutes(entry, { now, breaksPaid });
                     const missed = isMissedPunch(
                       entry.clockIn,
                       entry.clockOut,
@@ -202,7 +203,11 @@ export default async function TimeEntriesPage({
                         </TableCell>
                         <TableCell>
                           {entry.clockOut
-                            ? formatTime(entry.clockOut, timezone)
+                            ? formatTimeWithDay(
+                                entry.clockOut,
+                                entry.clockIn,
+                                timezone
+                              )
                             : "—"}
                           {missed && (
                             <Badge variant="warning" className="ml-2">
@@ -211,9 +216,14 @@ export default async function TimeEntriesPage({
                           )}
                         </TableCell>
                         <TableCell className="tabular-nums">
-                          {formatDuration(mins)}
+                          {entry.breaks.length > 0
+                            ? formatDuration(minutes.onBreak)
+                            : "—"}
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {formatDuration(minutes.worked)}
                           <span className="ml-1 text-xs text-zinc-400">
-                            ({minutesToDecimalHours(mins).toFixed(2)}h)
+                            ({minutesToDecimalHours(minutes.worked).toFixed(2)}h)
                           </span>
                         </TableCell>
                         <TableCell>
@@ -243,6 +253,15 @@ export default async function TimeEntriesPage({
                                   )
                                 : null,
                               editNote: entry.editNote,
+                              breaks: entry.breaks.map((b) => ({
+                                startLocal: toLocalDatetimeInputValue(
+                                  b.startAt,
+                                  timezone
+                                ),
+                                endLocal: b.endAt
+                                  ? toLocalDatetimeInputValue(b.endAt, timezone)
+                                  : null,
+                              })),
                             }}
                           />
                         </TableCell>
@@ -255,8 +274,12 @@ export default async function TimeEntriesPage({
                     <TableCell colSpan={4} className="font-medium">
                       Total ({total} entries)
                     </TableCell>
+                    <TableCell className="font-medium tabular-nums">
+                      {formatDuration(totals.onBreak)}
+                    </TableCell>
                     <TableCell colSpan={3} className="font-medium tabular-nums">
-                      {formatDuration(totalMinutes)} ({totalHours.toFixed(2)}h)
+                      {formatDuration(totals.worked)} (
+                      {minutesToDecimalHours(totals.worked).toFixed(2)}h)
                     </TableCell>
                   </TableRow>
                 </TableFooter>

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { totalMinutes } from "@/lib/hours";
 import {
+  getBreaksPaid,
   getTimezone,
   minutesToDecimalHours,
   startOfWeekInTz,
@@ -30,7 +32,10 @@ import {
 
 export default async function EmployeesPage() {
   const admin = await requireAdmin();
-  const timezone = await getTimezone();
+  const [timezone, breaksPaid] = await Promise.all([
+    getTimezone(),
+    getBreaksPaid(),
+  ]);
   const now = new Date();
   const weekStart = startOfWeekInTz(now, timezone);
   const weekEnd = endOfWeekInTz(now, timezone);
@@ -43,6 +48,7 @@ export default async function EmployeesPage() {
           clockIn: { lte: weekEnd },
           OR: [{ clockOut: { gte: weekStart } }, { clockOut: null }],
         },
+        include: { breaks: true },
       },
     },
   });
@@ -55,21 +61,6 @@ export default async function EmployeesPage() {
       })
     ).map((e) => e.userId)
   );
-
-  function weekHours(
-    entries: { clockIn: Date; clockOut: Date | null }[]
-  ): number {
-    let minutes = 0;
-    for (const e of entries) {
-      const start = e.clockIn < weekStart ? weekStart : e.clockIn;
-      const endRaw = e.clockOut ?? now;
-      const end = endRaw > weekEnd ? weekEnd : endRaw;
-      if (end > start) {
-        minutes += Math.floor((end.getTime() - start.getTime()) / 60000);
-      }
-    }
-    return minutesToDecimalHours(minutes);
-  }
 
   return (
     <div className="space-y-6">
@@ -105,7 +96,12 @@ export default async function EmployeesPage() {
               <TableBody>
                 {users.map((user) => {
                   const isIn = openIds.has(user.id);
-                  const hours = weekHours(user.entries);
+                  const { worked } = totalMinutes(user.entries, {
+                    now,
+                    breaksPaid,
+                    from: weekStart,
+                    to: weekEnd,
+                  });
                   return (
                     <TableRow key={user.id}>
                       <TableCell>
@@ -135,7 +131,7 @@ export default async function EmployeesPage() {
                         )}
                       </TableCell>
                       <TableCell className="tabular-nums">
-                        {hours.toFixed(2)}h
+                        {minutesToDecimalHours(worked).toFixed(2)}h
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-2">

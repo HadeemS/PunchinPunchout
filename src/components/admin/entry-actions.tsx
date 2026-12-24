@@ -36,6 +36,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { BreaksField, type BreakLocal } from "@/components/admin/breaks-field";
 import {
   FieldError,
   FormError,
@@ -47,6 +48,7 @@ export interface EntryActionsEntry {
   clockInLocal: string;
   clockOutLocal: string | null;
   editNote: string | null;
+  breaks: BreakLocal[];
 }
 
 function EditEntryForm({
@@ -70,7 +72,7 @@ function EditEntryForm({
   );
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="min-w-0 space-y-4">
       <DialogHeader>
         <DialogTitle>Edit time entry</DialogTitle>
         <DialogDescription>
@@ -108,6 +110,8 @@ function EditEntryForm({
         />
         <FieldError state={state} name="clockOut" />
       </div>
+
+      <BreaksField defaultBreaks={entry.breaks} state={state} />
 
       <div className="space-y-2">
         <Label htmlFor={`edit-note-${entry.id}`}>Reason for change</Label>
@@ -159,7 +163,7 @@ function DeleteEntryForm({
   );
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="min-w-0 space-y-4">
       <AlertDialogHeader>
         <AlertDialogTitle>Delete time entry?</AlertDialogTitle>
         <AlertDialogDescription>
@@ -228,7 +232,7 @@ export function EntryActions({ entry }: { entry: EntryActionsEntry }) {
       </DropdownMenu>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <EditEntryForm entry={entry} onDone={closeEdit} />
         </DialogContent>
       </Dialog>

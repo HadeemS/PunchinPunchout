@@ -4,7 +4,6 @@ import {
   endOfDay,
   startOfWeek,
   endOfWeek,
-  differenceInMinutes,
   subWeeks,
 } from "date-fns";
 import { toZonedTime, fromZonedTime } from "date-fns-tz";
@@ -23,6 +22,11 @@ export async function getTimezone(): Promise<string> {
 export async function getSetting(key: string, fallback: string): Promise<string> {
   const setting = await prisma.setting.findUnique({ where: { key } });
   return setting?.value ?? fallback;
+}
+
+/** Whether breaks count toward worked hours. Unpaid unless the admin says so. */
+export async function getBreaksPaid(): Promise<boolean> {
+  return (await getSetting("breaksPaid", "false")) === "true";
 }
 
 export function formatTime(date: Date, timezone: string): string {
@@ -54,15 +58,6 @@ export function minutesToDecimalHours(minutes: number): number {
   return Math.round((minutes / 60) * 100) / 100;
 }
 
-export function entryDurationMinutes(
-  clockIn: Date,
-  clockOut: Date | null,
-  now: Date = new Date()
-): number {
-  const end = clockOut ?? now;
-  return Math.max(0, differenceInMinutes(end, clockIn));
-}
-
 export function isMissedPunch(
   clockIn: Date,
   clockOut: Date | null,
@@ -71,6 +66,19 @@ export function isMissedPunch(
   if (clockOut) return false;
   const hours = (now.getTime() - clockIn.getTime()) / (1000 * 60 * 60);
   return hours > MISSED_PUNCH_HOURS;
+}
+
+/** "9:00 AM", or "Tue 9:00 AM" when it falls on a different day than `reference` */
+export function formatTimeWithDay(
+  date: Date,
+  reference: Date,
+  timezone: string
+): string {
+  const sameDay =
+    formatDate(date, timezone) === formatDate(reference, timezone);
+  return sameDay
+    ? formatTime(date, timezone)
+    : format(toZonedTime(date, timezone), "EEE h:mm a");
 }
 
 /** Start of day in business timezone, returned as UTC Date */

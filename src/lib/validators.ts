@@ -111,5 +111,6 @@ export const entryDeleteSchema = z.object({
 export const settingsSchema = z.object({
   timezone: z.string().min(1, "Timezone is required"),
   kioskAutoLogout: z.enum(["true", "false"]),
+  breaksPaid: z.enum(["true", "false"]),
   businessName: z.string().min(1, "Business name is required").max(100),
 });
